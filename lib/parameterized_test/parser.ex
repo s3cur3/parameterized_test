@@ -242,7 +242,7 @@ defmodule ParameterizedTest.Parser do
   end
 
   defp table_ast_rows([header | _] = all_rows, context) do
-    headers = split_cells(header)
+    headers = split_cells(header, :preserve)
 
     Enum.map(all_rows, fn row ->
       row
@@ -266,7 +266,7 @@ defmodule ParameterizedTest.Parser do
     {type, row}
   end
 
-  defp ast_parse_row({:cells, row}), do: {:cells, split_cells(row)}
+  defp ast_parse_row({:cells, row}), do: {:cells, split_cells(row, :preserve)}
   defp ast_parse_row({:comment, _} = row), do: row
 
   defp ast_parse_row({:separator, row}) do
@@ -274,10 +274,38 @@ defmodule ParameterizedTest.Parser do
     {:separator, padding}
   end
 
-  defp split_cells(row) do
+  defp split_cells(row, mode \\ :decode) do
     row
-    |> String.split("|", trim: true)
+    |> split_cells(mode, [], [])
+    |> Enum.reject(&(&1 == ""))
     |> Enum.map(&String.trim/1)
+  end
+
+  defp split_cells(<<>>, _mode, cell, cells) do
+    Enum.reverse([cell_to_string(cell) | cells])
+  end
+
+  defp split_cells(<<"\\\\", rest::binary>>, mode, cell, cells) do
+    split_cells(rest, mode, ["\\\\" | cell], cells)
+  end
+
+  defp split_cells(<<"\\|", rest::binary>>, mode, cell, cells) do
+    pipe = if mode == :preserve, do: "\\|", else: "|"
+    split_cells(rest, mode, [pipe | cell], cells)
+  end
+
+  defp split_cells(<<"|", rest::binary>>, mode, cell, cells) do
+    split_cells(rest, mode, [], [cell_to_string(cell) | cells])
+  end
+
+  defp split_cells(<<byte, rest::binary>>, mode, cell, cells) do
+    split_cells(rest, mode, [byte | cell], cells)
+  end
+
+  defp cell_to_string(cell) do
+    cell
+    |> Enum.reverse()
+    |> IO.iodata_to_binary()
   end
 
   defp separator_or_comment_row?([]), do: true
