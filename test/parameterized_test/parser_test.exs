@@ -28,4 +28,62 @@ defmodule ParameterizedTest.ParserTest do
              ]
     end
   end
+
+  test "supports escaped pipes inside table cells" do
+    table = ~S"""
+    | value        |
+    |--------------|
+    | "foo \| bar" |
+    """
+
+    assert [{[value: "foo | bar"], _context}] =
+             ParameterizedTest.Parser.parse_examples(
+               table,
+               file: __ENV__.file,
+               line: __ENV__.line
+             )
+  end
+
+  test "preserves escaped pipes when formatting tables" do
+    table = ~S"""
+    | value |
+    |-------|
+    | "foo \| bar" |
+    """
+
+    formatted = ParameterizedTest.Formatter.format(table, [])
+
+    assert String.contains?(formatted, ~S("foo \| bar"))
+    assert ParameterizedTest.Formatter.format(formatted, []) == formatted
+  end
+
+  test "supports escaped pipe operators in expressions" do
+    table = ~S"""
+    | value             |
+    |-------------------|
+    | 1 \|> Kernel.+(2) |
+    """
+
+    assert [{[value: 3], _context}] =
+             ParameterizedTest.Parser.parse_examples(
+               table,
+               file: __ENV__.file,
+               line: __ENV__.line
+             )
+  end
+
+  test "distinguishes escaped pipes from escaped backslashes" do
+    table = ~S"""
+    | a     | b         |
+    |-------|-----------|
+    | foo\\ | bar\|baz  |
+    """
+
+    assert ParameterizedTest.Parser.example_table_ast(table) ==
+             [
+               {:cells, ["a", "b"]},
+               {:separator, :unpadded},
+               {:cells, ["foo\\\\", ~S(bar\|baz)]}
+             ]
+  end
 end
